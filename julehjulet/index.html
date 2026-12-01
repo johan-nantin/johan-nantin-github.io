@@ -163,7 +163,7 @@ input:focus{border-color:var(--red);outline:none}
 /* ====== INSTÄLLNINGAR ====== */
 const CONFIG = {
   // Skapa en gratis nyckel på https://web3forms.com med e-post johan.nantin@specialelektronik.se
-  WEB3FORMS_KEY: "f484ced8-b560-4cd2-8a9c-13c81866d641",
+  WEB3FORMS_KEY: "DIN-WEB3FORMS-NYCKEL",
   RECIPIENT: "johan.nantin@specialelektronik.se",
   SPIN_SECONDS: 10,
   RESULT_SECONDS: 15   // hur länge resultatet visas innan sidan går tillbaka till start
@@ -202,6 +202,26 @@ const KEY='julehjulet_vinster_runda2';   // ny nyckel = räknarna börjar på no
 function loadWins(){try{return JSON.parse(localStorage.getItem(KEY))||{};}catch(e){return {};}}
 function saveWins(w){try{localStorage.setItem(KEY,JSON.stringify(w));}catch(e){}}
 let wins=loadWins();
+/* En gång per e-postadress. Adressen normaliseras (gemener, utan +tagg, Gmail utan punkter) och sparas som en kort kod, inte i klartext */
+const EKEY='julehjulet_epost_runda2';
+function normEmail(e){
+  e=e.trim().toLowerCase();let [u,d]=e.split('@');
+  u=u.split('+')[0];
+  if(d==='gmail.com'||d==='googlemail.com'){u=u.replace(/\./g,'');d='gmail.com';}
+  return u+'@'+d;
+}
+function ehash(str){          // enkel 53-bitars hash (cyrb53) – räcker för att känna igen samma adress
+  let h1=0xdeadbeef,h2=0x41c6ce57;
+  for(let i=0;i<str.length;i++){const c=str.charCodeAt(i);h1=Math.imul(h1^c,2654435761);h2=Math.imul(h2^c,1597334677);}
+  h1=Math.imul(h1^(h1>>>16),2246822507)^Math.imul(h2^(h2>>>13),3266489909);
+  h2=Math.imul(h2^(h2>>>16),2246822507)^Math.imul(h1^(h1>>>13),3266489909);
+  return (4294967296*(2097151&h2)+(h1>>>0)).toString(36);
+}
+function loadEmails(){try{return JSON.parse(localStorage.getItem(EKEY))||[];}catch(e){return [];}}
+function saveEmails(l){try{localStorage.setItem(EKEY,JSON.stringify(l));}catch(e){}}
+let usedEmails=loadEmails();
+const hasPlayed=e=>usedEmails.includes(ehash(normEmail(e)));
+function markPlayed(e){const h=ehash(normEmail(e));if(!usedEmails.includes(h)){usedEmails.push(h);saveEmails(usedEmails);}}
 const soldOut=p=>p.max!==undefined&&(wins[p.t]||0)>=p.max;
 </script>
 <script>
@@ -246,6 +266,7 @@ document.querySelector('#home h1').addEventListener('click',()=>{
   if(taps>=7){taps=0;
     const info=PRIZES.filter(p=>p.max!==undefined).map(p=>`${p.t}: ${wins[p.t]||0}/${p.max}`).join('\n');
     if(confirm('Utdelade vinster:\n'+info+'\n\nNollställa räknarna?')){wins={};saveWins(wins);drawWheel();}
+    if(confirm('Antal e-postadresser som redan tävlat: '+usedEmails.length+'\n\nNollställa listan så att alla får tävla igen?')){usedEmails=[];saveEmails(usedEmails);}
   }
 });
 /* --- Pekskärmens inbyggda tangentbord --- */
@@ -285,6 +306,7 @@ $('entry').addEventListener('submit',e=>{
   const name=$('name').value.trim(), email=$('email').value.trim();
   if(name.length<2){$('err').textContent='Skriv ditt namn, tack!';$('name').focus();return;}
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)){$('err').textContent='Den e-postadressen ser inte helt rätt ut.';$('email').focus();return;}
+  if(hasPlayed(email)){$('err').textContent='Den här e-postadressen har redan snurrat – en gång per tomte! 🎅';$('email').focus();return;}
   $('err').textContent='';
   busy=true;
   startSpin(name,email);
@@ -298,6 +320,7 @@ function startSpin(name,email){
   const idx=open[Math.floor(Math.random()*open.length)];
   const won=PRIZES[idx];
   wins[won.t]=(wins[won.t]||0)+1; saveWins(wins);
+  markPlayed(email);
   const jitter=(Math.random()-0.5)*SEG*0.7;             // landar inte exakt på mitten
   const final=((360-((idx+0.5)*SEG+jitter))%360+360)%360;
   const target=rotation-(rotation%360)+360*9+final;     // 9 extra varv
