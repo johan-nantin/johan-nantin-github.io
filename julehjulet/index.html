@@ -29,6 +29,7 @@ body{
 .screen{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;
   padding:max(16px,env(safe-area-inset-top)) 20px max(16px,env(safe-area-inset-bottom));z-index:2;text-align:center}
 .screen.active{display:flex}
+#form{justify-content:flex-start;padding-top:max(8vh,env(safe-area-inset-top));padding-bottom:calc(env(keyboard-inset-height,0px) + 2vh)}
 
 h1{font-family:var(--display);font-size:clamp(3rem,19vw,15rem);line-height:1;color:var(--cream);
   text-shadow:0 4px 0 var(--red),0 8px 24px rgba(0,0,0,.45);transform:rotate(-2deg)}
@@ -127,9 +128,9 @@ input:focus{border-color:var(--red);outline:none}
     <p>Fyll i dina uppgifter så vet tomten vart vinsten ska skickas.</p>
     <form id="entry" novalidate autocomplete="off">
       <label for="name">Ditt namn</label>
-      <input id="name" type="text" autocomplete="off" placeholder="Kalle Anka" maxlength="80">
+      <input id="name" type="text" inputmode="text" enterkeyhint="next" autocapitalize="words" autocorrect="off" spellcheck="false" autocomplete="off" placeholder="Kalle Anka" maxlength="80">
       <label for="email">Din e-post</label>
-      <input id="email" type="email" inputmode="email" autocomplete="off" placeholder="kalle@julmust.se" maxlength="120">
+      <input id="email" type="email" inputmode="email" enterkeyhint="go" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" placeholder="kalle@julmust.se" maxlength="120">
       <div class="err" id="err" role="alert"></div>
       <button class="btn gold" type="submit">Tävla! 🎁</button>
     </form>
@@ -247,10 +248,31 @@ document.querySelector('#home h1').addEventListener('click',()=>{
     if(confirm('Utdelade vinster:\n'+info+'\n\nNollställa räknarna?')){wins={};saveWins(wins);drawWheel();}
   }
 });
-$('startBtn').onclick=()=>{show('form');setTimeout(()=>$('name').focus(),50);};
+/* --- Pekskärmens inbyggda tangentbord --- */
+const VK=navigator.virtualKeyboard;
+if(VK){try{VK.overlaysContent=true;}catch(e){}}        // tangentbordet läggs över sidan i stället för att krympa den
+function openKeyboard(el){
+  try{el.focus({preventScroll:true});}catch(e){el.focus();}
+  if(VK&&VK.show){try{VK.show();}catch(e){}}             // ber Chrome visa tangentbordet uttryckligen
+}
+function closeKeyboard(){
+  if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
+  if(VK&&VK.hide){try{VK.hide();}catch(e){}}
+}
+['name','email'].forEach(id=>{
+  const el=$(id);
+  el.addEventListener('pointerdown',()=>setTimeout(()=>{if(VK&&VK.show){try{VK.show();}catch(e){}}},0));   // tryck i en ruta visar tangentbordet igen om det dolts
+});
+$('name').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();openKeyboard($('email'));}});   // Enter hoppar till e-post
+$('startBtn').onclick=()=>{
+  show('form');
+  openKeyboard($('name'));                  // direkt i samma tryckning – krävs på iPad/iPhone
+  setTimeout(()=>{if(document.activeElement!==$('name')&&document.activeElement!==$('email'))openKeyboard($('name'));},250);
+};
 $('backBtn').onclick=toHome;
 
 function toHome(){
+  closeKeyboard();
   clearTimeout(resetTimer); clearInterval(tick);
   $('entry').reset(); $('err').textContent=''; busy=false;
   drawWheel();
@@ -269,6 +291,7 @@ $('entry').addEventListener('submit',e=>{
 });
 
 function startSpin(name,email){
+  closeKeyboard();
   show('spin');
   $('spinMsg').textContent='Hjulet snurrar… håll tummarna! 🤞';
   const open=PRIZES.map((p,i)=>i).filter(i=>!soldOut(PRIZES[i]));   // endast ej slutsålda
